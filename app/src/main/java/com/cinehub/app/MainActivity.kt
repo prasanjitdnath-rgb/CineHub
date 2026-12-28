@@ -90,7 +90,7 @@ fun App() {
             else if (tab == 0) LazyColumn(Modifier.enter(tab), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (query.isEmpty()) item {
                     Loader(featured)
-                    Slider(featured.items.take(10)) { picked = it }
+                    HeroBanner(featured.items.take(10)) { picked = it }
                 }
                 items(feeds) { feed ->
                     Text(feed.label, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.titleLarge)
@@ -213,5 +213,48 @@ fun Skeleton() {
     Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp).graphicsLayer { alpha = glow },
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         repeat(6) { Box(Modifier.weight(1f).aspectRatio(2f / 3f).background(Panel, MaterialTheme.shapes.small)) }
+    }
+}
+
+@Composable
+fun HeroBanner(list: List<Movie>, open: (Movie) -> Unit) {
+    if (list.isEmpty()) return
+    var index by remember { mutableIntStateOf(0) }
+    var held by remember { mutableStateOf(false) }
+    fun step(by: Int) { index = (index + by + list.size) % list.size }
+    LaunchedEffect(list.size, held, index) { if (!held) { delay(5000); step(1) } }
+    val current = list[index % list.size]
+    val screen = LocalConfiguration.current
+    val wide = screen.screenWidthDp > 600
+    Box(Modifier.fillMaxWidth().height((screen.screenHeightDp * 0.62f).dp.coerceIn(300.dp, 460.dp))
+        .onFocusChanged { held = it.isFocused }
+        .onPreviewKeyEvent {
+            val by = if (it.key == Key.DirectionRight) 1 else if (it.key == Key.DirectionLeft) -1 else 0
+            if (by != 0 && it.type == KeyEventType.KeyDown) step(by)
+            by != 0
+        }
+        .pointerInput(list.size) {
+            var drag = 0f
+            detectHorizontalDragGestures(onDragStart = { drag = 0f }, onDragEnd = { step(if (drag < 0) 1 else -1) }) { _, x -> drag += x }
+        }
+        .tv(1f) { open(current) }) {
+        Crossfade(current, label = "slide") { m ->
+            Box(Modifier.fillMaxSize()) {
+                AsyncImage(m.poster, m.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                    alignment = BiasAlignment(0f, -0.4f))
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Ink.copy(alpha = 0.95f), Color.Transparent))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Ink))))
+                if (wide) AsyncImage(m.poster, null, Modifier.align(Alignment.CenterEnd).padding(end = 48.dp, top = 16.dp, bottom = 16.dp)
+                    .fillMaxHeight().aspectRatio(2f / 3f).clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(if (wide) 0.55f else 1f).padding(24.dp, 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(m.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, maxLines = 2)
+                    Text(m.info, color = Gold, maxLines = 2)
+                    Text(m.about, maxLines = 3)
+                    Text("▶  Watch now", Modifier.background(Gold, MaterialTheme.shapes.small).padding(18.dp, 9.dp),
+                        color = Color.Black, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
