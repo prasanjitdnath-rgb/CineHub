@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 object Config {
     // EDIT HERE to change the website or parameter names for every install
     val defaults = linkedMapOf(
-        "base_url" to "https://xyz.com/api/v1/catalog",
+        "base_url" to "https://mapi.elochkaigolochla.com/api/v1/catalog",
         "bollywood" to "bollywood",
         "hollywood" to "hollywood",
         "serials" to "serials",
