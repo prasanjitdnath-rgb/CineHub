@@ -10,7 +10,7 @@ import java.util.*
 data class Source(val name: String, val url: String, val type: String)
 data class Movie(val title: String, val about: String, val poster: String, val info: String, val sources: List<Source>, val episodes: List<Episode>)
 data class Episode(val season: Int, val number: Int, val sources: List<Source>)
-object Now { var movie: Movie? = null; var source = 0 }
+object Now { var movie: Movie? = null; var source = 0; var channels = emptyList<Movie>() }
 
 private fun sources(o: JSONObject) = o.optJSONArray("player").objects().map {
     Source(it.optString("translator"), it.optString("url"), it.optString("source"))
@@ -18,7 +18,7 @@ private fun sources(o: JSONObject) = o.optJSONArray("player").objects().map {
 private fun day(time: Long) = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(time))
 
 // The first request of each day goes to the server, later ones read the saved copy
-private fun fetch(url: String, cache: Boolean): String {
+fun fetch(url: String, cache: Boolean, valid: (String) -> Boolean = { parse(it).isNotEmpty() }): String {
     val file = File(Config.cacheDir, "api" + url.hashCode())
     if (cache && file.exists() && day(file.lastModified()) == day(System.currentTimeMillis())) return file.readText()
     return try {
@@ -26,7 +26,7 @@ private fun fetch(url: String, cache: Boolean): String {
         c.connectTimeout = 15000
         c.readTimeout = 15000
         val text = c.inputStream.bufferedReader().use { it.readText() }
-        if (cache && parse(text).isNotEmpty()) file.writeText(text)
+        if (cache && valid(text)) file.writeText(text)
         text
     } catch (e: Exception) {
         if (cache && file.exists()) file.readText() else throw e

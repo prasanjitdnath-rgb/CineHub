@@ -35,7 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 val Gold = Color(0xFFFFB300)
 val Ink = Color(0xFF0E0B1F)
 val Panel = Color(0xFF221D3A)
-private val menu = listOf("Home" to "", "Bollywood" to "bollywood", "Hollywood" to "hollywood", "Web series" to "serials")
+private val menu = listOf("Home" to "", "Bollywood" to "bollywood", "Hollywood" to "hollywood", "Web series" to "serials", "Live TV" to "live")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,7 +66,7 @@ fun App() {
     var picked by remember { mutableStateOf<Movie?>(null) }
     val featured = remember { Feed("Suggestions", "") }
     val feeds = remember(tab, query) {
-        (if (tab == 0) menu.drop(1) else listOf(menu[tab])).map { Feed(it.first, it.second, query) }
+        (if (tab == 0) menu.subList(1, 4) else listOf(menu[tab])).map { Feed(it.first, it.second, query) }
     }
     Box(Modifier.fillMaxSize().systemBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
@@ -79,7 +79,8 @@ fun App() {
                         fontWeight = if (i == tab) FontWeight.Bold else FontWeight.Normal)
                 }
             }
-            if (tab == 0) LazyColumn(Modifier.enter(tab), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (tab == 4) LiveTv(query)
+            else if (tab == 0) LazyColumn(Modifier.enter(tab), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (query.isEmpty()) item {
                     Loader(featured)
                     Slider(featured.items.take(10)) { picked = it }
