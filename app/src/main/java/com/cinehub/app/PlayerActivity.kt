@@ -1,6 +1,12 @@
 package com.cinehub.app
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import androidx.activity.addCallback
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.webkit.*
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,6 +17,18 @@ import androidx.media3.exoplayer.ExoPlayer
 class PlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private var web: WebView? = null
+    private var video: View? = null
+
+    private fun fullScreen() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && web != null) fullScreen()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,8 +45,25 @@ class PlayerActivity : ComponentActivity() {
             w.settings.domStorageEnabled = true
             w.settings.mediaPlaybackRequiresUserGesture = false
             w.webViewClient = WebViewClient()
-            w.webChromeClient = WebChromeClient()
+            var done: WebChromeClient.CustomViewCallback? = null
+            val exit = onBackPressedDispatcher.addCallback(this, false) { done?.onCustomViewHidden() }
+            // Lets the page's own full screen button work
+            w.webChromeClient = object : WebChromeClient() {
+                override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
+                    (window.decorView as ViewGroup).addView(view, ViewGroup.LayoutParams(-1, -1))
+                    video = view
+                    done = callback
+                    exit.isEnabled = true
+                    fullScreen()
+                }
+                override fun onHideCustomView() {
+                    video?.let { (window.decorView as ViewGroup).removeView(it) }
+                    video = null
+                    exit.isEnabled = false
+                }
+            }
             setContentView(w)
+            fullScreen()
             w.loadUrl(source.url)
         } else {
             val p = ExoPlayer.Builder(this).setLoadControl(

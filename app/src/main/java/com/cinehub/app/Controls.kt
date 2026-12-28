@@ -7,6 +7,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.*
@@ -15,13 +20,13 @@ val Purple = Color(0xFF825CF6)
 val Disc = Color(0xCC17122E)
 
 @Composable
-fun Round(icon: ImageVector, label: String, modifier: Modifier = Modifier, size: Dp = 48.dp,
+fun Round(icon: ImageVector, label: String, modifier: Modifier = Modifier, size: Dp = 40.dp,
           back: Color = Color.Transparent, enabled: Boolean = true, onClick: () -> Unit) {
     var on by remember { mutableStateOf(false) }
     Box(modifier.size(size).onFocusChanged { on = it.isFocused }.clip(CircleShape)
         .background(if (on) Purple else back).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center) {
-        Icon(icon, label, Modifier.size(size * 0.55f), tint = if (enabled) Color.White else Color.Gray)
+        Icon(icon, label, Modifier.size(size * 0.52f), tint = if (enabled) Color.White else Color.Gray)
     }
 }
 
@@ -30,7 +35,7 @@ fun Speed(s: Session, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(1f) }
     Box {
-        TextButton({ open = true }, modifier) { Text("${speed}x".replace(".0x", "x"), color = Color.White) }
+        TextButton({ open = true }, modifier) { Text("${speed}x".replace(".0x", "x"), color = Color.White, fontSize = 13.sp) }
         DropdownMenu(open, { open = false }) {
             listOf(0.5f, 1f, 1.25f, 1.5f, 2f).forEach {
                 DropdownMenuItem({ Text("${it}x") }, { speed = it; s.player.setPlaybackSpeed(it); open = false })
@@ -50,4 +55,19 @@ fun PlayerSettings(s: Session, close: () -> Unit) {
             }
         },
         confirmButton = { TextButton(close) { Text("Done") } })
+}
+
+// Thin seek line with a small round handle; tap or drag to seek
+@Composable
+fun SeekBar(progress: Float, modifier: Modifier, focused: Boolean = false, onSeek: (Float) -> Unit) {
+    Canvas(modifier.height(28.dp)
+        .pointerInput(Unit) { detectTapGestures { onSeek((it.x / size.width).coerceIn(0f, 1f)) } }
+        .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> onSeek((change.position.x / size.width).coerceIn(0f, 1f)) } }) {
+        val y = size.height / 2
+        val x = size.width * progress
+        val line = (if (focused) 5.dp else 3.dp).toPx()
+        drawLine(Color(0x55FFFFFF), Offset(0f, y), Offset(size.width, y), line, StrokeCap.Round)
+        drawLine(Purple, Offset(0f, y), Offset(x, y), line, StrokeCap.Round)
+        drawCircle(Purple, (if (focused) 9.dp else 7.dp).toPx(), Offset(x, y))
+    }
 }

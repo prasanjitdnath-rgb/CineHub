@@ -22,7 +22,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.gestures.*
-import androidx.compose.material3.Slider
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.PictureInPictureModeChangedInfo
@@ -77,6 +76,11 @@ fun AppPlayer(movie: Movie, player: ExoPlayer) {
                         sum = 0f
                     }
                 }
+            }
+            .pointerInput(locked) {
+                var drag = 0f
+                if (!locked) detectHorizontalDragGestures(onDragStart = { drag = 0f },
+                    onDragEnd = { if (kotlin.math.abs(drag) > size.width / 4) s.step(if (drag < 0) 1 else -1) }) { _, x -> drag += x }
             })
         if (s.error) Text("Couldn't play this stream. Try another.", Modifier.align(Alignment.BottomCenter).padding(110.dp), color = Color.White)
         if (pip || !shown) return@Box
@@ -93,18 +97,14 @@ fun AppPlayer(movie: Movie, player: ExoPlayer) {
             Round(Icons.Default.Settings, "Playback settings") { gear = true }
         }
         Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
-            Round(Icons.Default.SkipPrevious, "Previous", size = 56.dp, back = Disc, enabled = s.has(-1)) { s.step(-1); touched++ }
-            Round(if (s.playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause", size = 76.dp, back = Disc) { s.toggle(); touched++ }
-            Round(Icons.Default.SkipNext, "Next", size = 56.dp, back = Disc, enabled = s.has(1)) { s.step(1); touched++ }
+            Round(if (s.playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause", size = 64.dp, back = Disc) { s.toggle(); touched++ }
         }
         Column(Modifier.align(Alignment.BottomCenter).background(Shade).padding(16.dp, 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (s.live) "● LIVE" else time(s.at), color = Color.White)
+                Text(if (s.live) "● LIVE" else time(s.at), color = Color.White, fontSize = 13.sp)
                 if (s.live) Spacer(Modifier.weight(1f)) else {
-                    Slider(s.progress, { s.at = (it * s.length).toLong(); player.seekTo(s.at); touched++ },
-                        Modifier.weight(1f).padding(horizontal = 12.dp),
-                        colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple))
-                    Text(time(s.length), color = Color.White)
+                    SeekBar(s.progress, Modifier.weight(1f).padding(horizontal = 12.dp)) { s.at = (it * s.length).toLong(); player.seekTo(s.at); touched++ }
+                    Text(time(s.length), color = Color.White, fontSize = 13.sp)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

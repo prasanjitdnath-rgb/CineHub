@@ -51,6 +51,10 @@ fun AppPlayer(movie: Movie, player: ExoPlayer) {
     Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(root).onPreviewKeyEvent {
         pressed++
         val down = it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0
+        if (!menu && it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 8) {
+            if (it.key == Key.DirectionLeft) s.step(-1)
+            if (it.key == Key.DirectionRight) s.step(1)
+        }
         val way = when (it.key) {
             Key.MediaNext, Key.ChannelUp -> 1
             Key.MediaPrevious, Key.ChannelDown -> -1
@@ -80,10 +84,8 @@ fun AppPlayer(movie: Movie, player: ExoPlayer) {
                 Round(Icons.Default.Settings, "Playback settings") { gear = true }
             }
             Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                Round(Icons.Default.SkipPrevious, "Previous", size = 64.dp, back = Disc, enabled = s.has(-1)) { s.step(-1) }
                 Round(if (s.playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause",
-                    Modifier.focusRequester(play), size = 88.dp, back = Disc) { s.toggle() }
-                Round(Icons.Default.SkipNext, "Next", size = 64.dp, back = Disc, enabled = s.has(1)) { s.step(1) }
+                    Modifier.focusRequester(play), size = 72.dp, back = Disc) { s.toggle() }
             }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Shade).padding(48.dp, 20.dp)) {
                 if (s.live) Text("● LIVE", color = Color.White) else Row(verticalAlignment = Alignment.CenterVertically) {
@@ -95,7 +97,7 @@ fun AppPlayer(movie: Movie, player: ExoPlayer) {
                             if (side && it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) skip(it.key)
                             side
                         }.focusable().padding(vertical = 8.dp)) {
-                        LinearProgressIndicator({ s.progress }, Modifier.fillMaxWidth().height(if (bar) 10.dp else 5.dp), color = Purple)
+                        SeekBar(s.progress, Modifier.fillMaxWidth(), bar) { player.seekTo((it * s.length).toLong()) }
                     }
                     Text(time(s.length), color = Color.White)
                 }
