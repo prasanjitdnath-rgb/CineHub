@@ -3,9 +3,35 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.*
 import org.json.*
 import java.net.*
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.*
 
 data class Source(val name: String, val url: String, val type: String)
-data class Movie(val title: String, val about: String, val poster: String, val info: String, val sources: List<Source>)
+data class Movie(val title: String, val about: String, val poster: String, val info: String, val sources: List<Source>, val episodes: List<Episode>)
+data class Episode(val season: Int, val number: Int, val sources: List<Source>)
+object Now { var movie: Movie? = null; var source = 0 }
+
+private fun sources(o: JSONObject) = o.optJSONArray("player").objects().map {
+    Source(it.optString("translator"), it.optString("url"), it.optString("source"))
+}
+private fun day(time: Long) = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(time))
+
+// The first request of each day goes to the server, later ones read the saved copy
+private fun fetch(url: String, cache: Boolean): String {
+    val file = File(Config.cacheDir, "api" + url.hashCode())
+    if (cache && file.exists() && day(file.lastModified()) == day(System.currentTimeMillis())) return file.readText()
+    return try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 15000
+        c.readTimeout = 15000
+        val text = c.inputStream.bufferedReader().use { it.readText() }
+        if (cache && parse(text).isNotEmpty()) file.writeText(text)
+        text
+    } catch (e: Exception) {
+        if (cache && file.exists()) file.readText() else throw e
+    }
+}
 
 private fun JSONArray?.objects() = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
@@ -28,7 +54,10 @@ private fun parse(text: String): List<Movie> {
         ).filter { it.isNotBlank() }.joinToString("  |  ")
         Movie(m.optString("title_en").ifBlank { m.optString("title_ru") },
             m.optString("description"), m.optString("poster"), info,
-            m.optJSONArray("player").objects().map { Source(it.optString("translator"), it.optString("url"), it.optString("source")) })
+ sources(m),
+            m.optJSONArray("seasons").objects().flatMap { s ->
+                s.optJSONArray("episodes").objects().map { Episode(s.optInt("season"), it.optInt("episode"), sources(it)) }
+            })
     }
 }
 
@@ -53,10 +82,7 @@ class Feed(val label: String, private val key: String, private val query: String
         status = if (items.isEmpty()) "Loading" else "Loading more"
         try {
             val list = withContext(Dispatchers.IO) {
-                val c = URL(address()).openConnection() as HttpURLConnection
-                c.connectTimeout = 15000
-                c.readTimeout = 15000
-                parse(c.inputStream.bufferedReader().use { it.readText() })
+                parse(fetch(address(), query.isBlank()))
             }
             val fresh = list.distinct().filterNot { it in items }
             items.addAll(fresh)

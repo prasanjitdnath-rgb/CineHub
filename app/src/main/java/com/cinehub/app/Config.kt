@@ -1,11 +1,10 @@
 package com.cinehub.app
-import android.content.Context
-import android.content.SharedPreferences
+import java.io.File
 
 object Config {
-    // EDIT HERE to change the website or parameter names for every install
+    // EDIT HERE, then rebuild
     val defaults = linkedMapOf(
-        "base_url" to "https://mapi.elochkaigolochla.com/api/v1/catalog",
+        "base_url" to "https://xyz.com/api/v1/catalog",
         "bollywood" to "bollywood",
         "hollywood" to "hollywood",
         "serials" to "serials",
@@ -14,10 +13,6 @@ object Config {
         "limit" to "20",
         "search_param" to "title"
     )
-    lateinit var prefs: SharedPreferences
-    fun init(c: Context) { prefs = c.getSharedPreferences("config", Context.MODE_PRIVATE) }
-    fun get(k: String) = prefs.getString(k, null) ?: defaults.getValue(k)
-    fun save(values: Map<String, String>) = prefs.edit().apply {
-        values.forEach { (k, v) -> if (v.isBlank() || v == defaults[k]) remove(k) else putString(k, v.trim()) }
-    }.apply()
+    fun get(k: String) = defaults.getValue(k)
+    lateinit var cacheDir: File
 }

@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -38,7 +40,7 @@ private val menu = listOf("Home" to "", "Bollywood" to "bollywood", "Hollywood" 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Config.init(this)
+        Config.cacheDir = filesDir
         setContent {
             MaterialTheme(darkColorScheme(primary = Gold, background = Ink, surface = Ink)) {
                 Surface(Modifier.fillMaxSize()) { App() }
@@ -51,7 +53,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun Modifier.tv(zoom: Float = 1.07f, onClick: () -> Unit): Modifier {
     var on by remember { mutableStateOf(false) }
-    return onFocusChanged { on = it.isFocused }.scale(if (on) zoom else 1f)
+    val size by animateFloatAsState(if (on) zoom else 1f, label = "focus")
+    return onFocusChanged { on = it.isFocused }.scale(size)
         .border(2.dp, if (on) Gold else Color.Transparent, MaterialTheme.shapes.small)
         .clip(MaterialTheme.shapes.small).clickable(onClick = onClick)
 }
@@ -61,10 +64,8 @@ fun App() {
     var tab by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<Movie?>(null) }
-    var settings by remember { mutableStateOf(false) }
-    var version by remember { mutableIntStateOf(0) }
-    val featured = remember(version) { Feed("Suggestions", "") }
-    val feeds = remember(tab, query, version) {
+    val featured = remember { Feed("Suggestions", "") }
+    val feeds = remember(tab, query) {
         (if (tab == 0) menu.drop(1) else listOf(menu[tab])).map { Feed(it.first, it.second, query) }
     }
     Box(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -77,9 +78,8 @@ fun App() {
                         color = if (i == tab) Gold else Color.White,
                         fontWeight = if (i == tab) FontWeight.Bold else FontWeight.Normal)
                 }
-                item { Icon(Icons.Default.Settings, "Settings", Modifier.tv { settings = true }.padding(8.dp)) }
             }
-            if (tab == 0) LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (tab == 0) LazyColumn(Modifier.enter(tab), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (query.isEmpty()) item {
                     Loader(featured)
                     Slider(featured.items.take(10)) { picked = it }
@@ -102,7 +102,7 @@ fun App() {
                         snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) to feed.items.size }
                             .collect { (last, size) -> if (size > 0 && last >= size - 6) feed.more() }
                     }
-                    LazyVerticalGrid(GridCells.Adaptive(130.dp), state = state, contentPadding = PaddingValues(16.dp),
+                    LazyVerticalGrid(GridCells.Adaptive(130.dp), modifier = Modifier.enter(tab), state = state, contentPadding = PaddingValues(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(feed.items) { m -> Poster(m, Modifier.fillMaxWidth()) { picked = m } }
                         item(span = { GridItemSpan(maxLineSpan) }) { Loader(feed) }
@@ -111,7 +111,6 @@ fun App() {
             }
         }
         picked?.let { m -> Details(m) { picked = null } }
-        if (settings) Settings { settings = false; version++ }
     }
 }
 
@@ -119,7 +118,7 @@ fun App() {
 fun Loader(feed: Feed) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(feed) { if (feed.items.isEmpty()) feed.more() }
-    if (feed.status.isNotEmpty()) Text(feed.status, Modifier.padding(8.dp).tv { scope.launch { feed.more() } }.padding(8.dp))
+    if (feed.status.startsWith("Loading")) Skeleton() else if (feed.status.isNotEmpty()) Text(feed.status, Modifier.padding(8.dp).tv { scope.launch { feed.more() } }.padding(8.dp))
 }
 
 @Composable
@@ -166,10 +165,13 @@ fun Details(m: Movie, close: () -> Unit) {
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Text(m.info, color = Gold) }
-                items(m.sources) { s ->
+                val series = m.episodes.isNotEmpty()
+                items(if (series) 1 else m.sources.size) { i ->
                     Button({
-                        context.startActivity(Intent(context, PlayerActivity::class.java).putExtra("url", s.url).putExtra("type", s.type))
-                    }, Modifier.fillMaxWidth()) { Text("Play: ${s.name}") }
+                        Now.movie = m
+                        Now.source = i
+                        context.startActivity(Intent(context, PlayerActivity::class.java))
+                    }, Modifier.fillMaxWidth()) { Text(if (series) "Play series" else "Play: ${m.sources[i].name}") }
                 }
                 item { Text(m.about) }
             }
@@ -216,19 +218,20 @@ fun Slider(list: List<Movie>, open: (Movie) -> Unit) {
     }
 }
 
+
 @Composable
-fun Settings(close: () -> Unit) {
-    val values = remember { mutableStateMapOf<String, String>().apply { Config.defaults.keys.forEach { put(it, Config.get(it)) } } }
-    AlertDialog(onDismissRequest = close, containerColor = Panel,
-        title = { Text("Website settings") },
-        text = {
-            LazyColumn {
-                items(Config.defaults.keys.toList()) { k ->
-                    OutlinedTextField(values[k] ?: "", { values[k] = it }, Modifier.fillMaxWidth(),
-                        label = { Text(k.replace('_', ' ')) }, singleLine = true)
-                }
-            }
-        },
-        confirmButton = { TextButton({ Config.save(values); close() }) { Text("Save") } },
-        dismissButton = { TextButton({ Config.save(Config.defaults); close() }) { Text("Reset") } })
+fun Modifier.enter(id: Any): Modifier {
+    val a = remember(id) { Animatable(0f) }
+    LaunchedEffect(id) { a.animateTo(1f, tween(450)) }
+    return graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 60f }
+}
+
+@Composable
+fun Skeleton() {
+    val glow by rememberInfiniteTransition(label = "load").animateFloat(0.25f, 0.9f,
+        infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "glow")
+    Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp).graphicsLayer { alpha = glow },
+        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        repeat(6) { Box(Modifier.weight(1f).aspectRatio(2f / 3f).background(Panel, MaterialTheme.shapes.small)) }
+    }
 }
