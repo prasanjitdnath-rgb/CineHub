@@ -4,7 +4,7 @@ import java.io.File
 object Config {
     // EDIT HERE, then rebuild
     val defaults = linkedMapOf(
-        "base_url" to "https://xyz.com/api/v1/catalog",
+        "base_url" to "https://mapi.elochkaigolochla.com/api/v1/catalog",
         "bollywood" to "bollywood",
         "hollywood" to "hollywood",
         "serials" to "serials",
