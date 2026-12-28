@@ -18,7 +18,7 @@ private fun sources(o: JSONObject) = o.optJSONArray("player").objects().map {
 private fun day(time: Long) = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(time))
 
 // The first request of each day goes to the server, later ones read the saved copy
-fun fetch(url: String, cache: Boolean, valid: (String) -> Boolean = { parse(it).isNotEmpty() }): String {
+fun fetch(url: String, cache: Boolean, valid: (String) -> Boolean = { it.trimStart().startsWith("[") || it.trimStart().startsWith("{") }): String {
     val file = File(Config.cacheDir, "api" + url.hashCode())
     if (cache && file.exists() && day(file.lastModified()) == day(System.currentTimeMillis())) return file.readText()
     return try {

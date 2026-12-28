@@ -26,6 +26,8 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.*
+import coil.Coil
+import coil.ImageLoader
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -41,6 +43,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Config.cacheDir = filesDir
+        // Keep posters on the device even if the server sends no cache headers
+        Coil.setImageLoader(ImageLoader.Builder(this).respectCacheHeaders(false).crossfade(true).build())
         setContent {
             MaterialTheme(darkColorScheme(primary = Gold, background = Ink, surface = Ink)) {
                 Surface(Modifier.fillMaxSize()) { App() }
@@ -53,8 +57,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun Modifier.tv(zoom: Float = 1.07f, onClick: () -> Unit): Modifier {
     var on by remember { mutableStateOf(false) }
-    val size by animateFloatAsState(if (on) zoom else 1f, label = "focus")
-    return onFocusChanged { on = it.isFocused }.scale(size)
+    val size = animateFloatAsState(if (on) zoom else 1f, label = "focus")
+    return onFocusChanged { on = it.isFocused }.graphicsLayer { scaleX = size.value; scaleY = size.value }
         .border(2.dp, if (on) Gold else Color.Transparent, MaterialTheme.shapes.small)
         .clip(MaterialTheme.shapes.small).clickable(onClick = onClick)
 }

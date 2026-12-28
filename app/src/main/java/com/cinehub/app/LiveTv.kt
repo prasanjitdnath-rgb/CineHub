@@ -43,7 +43,7 @@ fun LiveTv(query: String) {
     LaunchedEffect(attempt) {
         failed = false
         try {
-            all = withContext(Dispatchers.IO) { channels(fetch(Config.get("live_url"), true) { channels(it).isNotEmpty() }) }
+            all = withContext(Dispatchers.IO) { channels(fetch(Config.get("live_url"), true) { "#EXTINF" in it }) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { failed = true }
     }
     val list = all

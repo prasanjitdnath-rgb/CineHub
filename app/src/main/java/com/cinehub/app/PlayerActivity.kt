@@ -5,6 +5,7 @@ import android.webkit.*
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.*
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 
 class PlayerActivity : ComponentActivity() {
@@ -30,7 +31,8 @@ class PlayerActivity : ComponentActivity() {
             setContentView(w)
             w.loadUrl(source.url)
         } else {
-            val p = ExoPlayer.Builder(this).build()
+            val p = ExoPlayer.Builder(this).setLoadControl(
+                DefaultLoadControl.Builder().setBufferDurationsMs(15000, 50000, 1000, 2000).build()).build()
             player = p
             setContent { MaterialTheme(darkColorScheme(primary = Gold)) { AppPlayer(movie, p) } }
         }

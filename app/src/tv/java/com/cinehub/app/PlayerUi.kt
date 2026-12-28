@@ -15,11 +15,12 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 
-private val Shade = Color(0x66000000)
-private val Modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL)
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.input.key.*
+
+private val Shade = Color(0x66000000)
+private val Modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL)
 
 @Composable
 fun AppPlayer(movie: Movie, player: ExoPlayer) {
