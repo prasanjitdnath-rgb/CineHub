@@ -27,6 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.*
 import coil.Coil
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -55,9 +58,9 @@ class MainActivity : ComponentActivity() {
 
 // Highlight for both remote focus and touch
 @Composable
-fun Modifier.tv(zoom: Float = 1.07f, onClick: () -> Unit): Modifier {
+fun Modifier.tv(zoom: Float = 1.04f, onClick: () -> Unit): Modifier {
     var on by remember { mutableStateOf(false) }
-    val size = animateFloatAsState(if (on) zoom else 1f, label = "focus")
+    val size = animateFloatAsState(if (on) zoom else 1f, tween(150), label = "focus")
     return onFocusChanged { on = it.isFocused }.graphicsLayer { scaleX = size.value; scaleY = size.value }
         .border(2.dp, if (on) Gold else Color.Transparent, MaterialTheme.shapes.small)
         .clip(MaterialTheme.shapes.small).clickable(onClick = onClick)
@@ -164,65 +167,37 @@ fun SearchBox(search: (String) -> Unit) {
 fun Details(m: Movie, close: () -> Unit) {
     val context = LocalContext.current
     val first = remember { FocusRequester() }
-    BackHandler(onBack = close)
-    AlertDialog(onDismissRequest = close, containerColor = Panel,
-        title = { Text(m.title) },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text(m.info, color = Gold) }
-                val series = m.episodes.isNotEmpty()
-                items(if (series) 1 else m.sources.size) { i ->
-                    Button({
+    val wide = LocalConfiguration.current.screenWidthDp > 600
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val saved = remember(focused) { context.getSharedPreferences("resume", 0) }
+    val shape = RoundedCornerShape(16.dp)
+    val series = m.episodes.isNotEmpty()
+    Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+        Row(Modifier.padding(20.dp).widthIn(max = 780.dp).fillMaxWidth().heightIn(max = 460.dp).clip(shape)
+            .background(Brush.verticalGradient(listOf(Panel, Ink))).border(1.dp, Color(0x33FFFFFF), shape).padding(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (wide) AsyncImage(m.poster, null, Modifier.width(200.dp).aspectRatio(2f / 3f).clip(shape), contentScale = ContentScale.Crop)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(m.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(m.info, color = Gold, style = MaterialTheme.typography.bodySmall)
+                repeat(if (series) 1 else m.sources.size) { i ->
+                    val resume = if (series) saved.contains("e" + m.title) else saved.contains(resumeKey(m, null))
+                    val word = if (resume && (series || m.sources[i].type != "iframe")) "Resume" else "Play"
+                    FocusButton("▶  $word" + if (series) " series" else " · ${m.sources[i].name}",
+                        Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(first) else Modifier)) {
                         Now.movie = m
                         Now.source = i
                         context.startActivity(Intent(context, PlayerActivity::class.java))
-                    }, Modifier.fillMaxWidth()) { Text(if (series) "Play series" else "Play: ${m.sources[i].name}") }
-                }
-                item { Text(m.about) }
-            }
-        },
-        confirmButton = { TextButton(close, Modifier.focusRequester(first)) { Text("Close") } })
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-}
-
-@Composable
-fun Slider(list: List<Movie>, open: (Movie) -> Unit) {
-    if (list.isEmpty()) return
-    var index by remember { mutableIntStateOf(0) }
-    var held by remember { mutableStateOf(false) }
-    fun step(by: Int) { index = (index + by + list.size) % list.size }
-    LaunchedEffect(list.size, held, index) { if (!held) { delay(5000); step(1) } }
-    val current = list[index % list.size]
-    Box(Modifier.fillMaxWidth().padding(16.dp, 8.dp).height(260.dp)
-        .onFocusChanged { held = it.isFocused }
-        .onPreviewKeyEvent {
-            val by = if (it.key == Key.DirectionRight) 1 else if (it.key == Key.DirectionLeft) -1 else 0
-            if (by != 0 && it.type == KeyEventType.KeyDown) step(by)
-            by != 0
-        }
-        .pointerInput(list.size) {
-            var drag = 0f
-            detectHorizontalDragGestures(onDragStart = { drag = 0f }, onDragEnd = { step(if (drag < 0) 1 else -1) }) { _, x -> drag += x }
-        }
-        .tv(1.01f) { open(current) }) {
-        Crossfade(current, label = "slide") { m ->
-            Box(Modifier.fillMaxSize()) {
-                AsyncImage(m.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.45f)
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Ink, Color.Transparent))))
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Bottom) {
-                    AsyncImage(m.poster, m.title, Modifier.fillMaxHeight().aspectRatio(2f / 3f), contentScale = ContentScale.Crop)
-                    Column(Modifier.padding(start = 16.dp)) {
-                        Text(m.title, style = MaterialTheme.typography.headlineMedium, maxLines = 2)
-                        Text(m.info, color = Gold, maxLines = 2)
-                        Text(m.about, maxLines = 3)
                     }
                 }
+                FocusButton("Close", onClick = close)
+                Text(m.about, color = Color(0xFFCFCBE0))
             }
         }
-        Text("${index % list.size + 1} / ${list.size}", Modifier.align(Alignment.TopEnd).padding(12.dp), color = Gold)
     }
+    LaunchedEffect(Unit) { delay(150); runCatching { first.requestFocus() } }
 }
-
 
 @Composable
 fun Modifier.enter(id: Any): Modifier {

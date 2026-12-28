@@ -3,6 +3,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
@@ -38,14 +39,29 @@ class Session(start: Movie, val player: ExoPlayer) {
     fun seek(by: Long) { if (!live) player.seekTo((player.currentPosition + by).coerceAtLeast(0)) }
 }
 
+fun resumeKey(m: Movie, e: Episode?) = m.title + "|" + m.info + "|" + (e?.let { "${it.season},${it.number}" } ?: "")
+
 @Composable
 fun session(movie: Movie, player: ExoPlayer): Session {
-    val s = remember { Session(movie, player) }
+    val saved = LocalContext.current.getSharedPreferences("resume", 0)
+    val s = remember {
+        Session(movie, player).also { s ->
+            // Reopen a series on the episode watched last
+            val last = saved.getString("e" + movie.title, null)
+            s.native.find { "${it.season},${it.number}" == last }?.let { s.episode = it }
+        }
+    }
     var last by remember { mutableStateOf(s.episode) }
     LaunchedEffect(s.source) {
-        val keep = if (s.episode == last && !s.live) player.currentPosition else 0L
+        val key = resumeKey(s.movie, s.episode)
+        val keep = when {
+            s.live -> 0L
+            s.episode == last && player.currentMediaItem != null -> player.currentPosition
+            else -> saved.getLong(key, 0L)
+        }
         last = s.episode
-        val item = MediaItem.Builder().setUri(s.source.url)
+        s.episode?.let { saved.edit().putString("e" + s.movie.title, "${it.season},${it.number}").apply() }
+        val item = MediaItem.Builder().setUri(s.source.url).setMediaId(if (s.live) "" else key)
         if (s.source.type == "m3u8" && !s.live || ".m3u8" in s.source.url) item.setMimeType(MimeTypes.APPLICATION_M3U8)
         player.setMediaItem(item.build(), keep)
         player.prepare()
@@ -58,6 +74,11 @@ fun session(movie: Movie, player: ExoPlayer): Session {
             s.playing = player.playWhenReady
             s.tracks = player.currentTracks
             s.error = player.playerError != null
+            val id = player.currentMediaItem?.mediaId.orEmpty()
+            if (id.isNotEmpty() && s.length > 0 && s.at > 5000) {
+                if (s.at > s.length * 0.95) saved.edit().remove(id).apply()
+                else if (kotlin.math.abs(s.at - saved.getLong(id, 0L)) >= 3000) saved.edit().putLong(id, s.at).apply()
+            }
             delay(500)
         }
     }
@@ -73,7 +94,7 @@ fun time(ms: Long): String {
 fun Pick(label: String, options: List<String>, modifier: Modifier = Modifier, pick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        FilledTonalButton({ open = true }, modifier, shape = MaterialTheme.shapes.small) { Text("$label  ▾") }
+        FocusButton("$label  ▾", modifier) { open = true }
         DropdownMenu(open, { open = false }) {
             options.forEachIndexed { i, o -> DropdownMenuItem({ Text(o) }, { open = false; pick(i) }) }
         }

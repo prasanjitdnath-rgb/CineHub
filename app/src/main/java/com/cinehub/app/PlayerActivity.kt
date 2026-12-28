@@ -44,7 +44,15 @@ class PlayerActivity : ComponentActivity() {
             w.settings.javaScriptEnabled = true
             w.settings.domStorageEnabled = true
             w.settings.mediaPlaybackRequiresUserGesture = false
-            w.webViewClient = WebViewClient()
+            // TV only: outline the selected control and let the arrows move between controls
+            w.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (BuildConfig.FLAVOR == "tv") {
+                        view.evaluateJavascript(assets.open("tv-focus.js").bufferedReader().use { it.readText() }, null)
+                        view.requestFocus()
+                    }
+                }
+            }
             var done: WebChromeClient.CustomViewCallback? = null
             val exit = onBackPressedDispatcher.addCallback(this, false) { done?.onCustomViewHidden() }
             // Lets the page's own full screen button work

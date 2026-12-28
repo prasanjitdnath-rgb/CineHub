@@ -7,6 +7,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.Offset
@@ -69,5 +72,17 @@ fun SeekBar(progress: Float, modifier: Modifier, focused: Boolean = false, onSee
         drawLine(Color(0x55FFFFFF), Offset(0f, y), Offset(size.width, y), line, StrokeCap.Round)
         drawLine(Purple, Offset(0f, y), Offset(x, y), line, StrokeCap.Round)
         drawCircle(Purple, (if (focused) 9.dp else 7.dp).toPx(), Offset(x, y))
+    }
+}
+
+// Gold fill and a slight zoom show what the remote has selected
+@Composable
+fun FocusButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var on by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(8.dp)
+    Box(modifier.onFocusChanged { on = it.isFocused }.graphicsLayer { scaleX = if (on) 1.03f else 1f; scaleY = scaleX }
+        .clip(shape).background(if (on) Gold else Color(0x26FFFFFF)).border(1.dp, if (on) Color.White else Color(0x33FFFFFF), shape)
+        .clickable(onClick = onClick).padding(18.dp, 11.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = if (on) Color.Black else Color.White, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -10,8 +10,8 @@ android {
         applicationId = "com.cinehub.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 8
+        versionName = "1.7"
     }
     flavorDimensions += "device"
     productFlavors {
@@ -27,7 +27,7 @@ android {
         }
     }
     lint { checkReleaseBuilds = false }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
