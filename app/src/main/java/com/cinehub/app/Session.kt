@@ -57,7 +57,7 @@ fun session(movie: Movie, player: ExoPlayer): Session {
         val keep = when {
             s.live -> 0L
             s.episode == last && player.currentMediaItem != null -> player.currentPosition
-            else -> saved.getLong(key, 0L)
+            else -> saved.getLong(key, 28_000L) // new videos start at 0:28
         }
         last = s.episode
         s.episode?.let { saved.edit().putString("e" + s.movie.title, "${it.season},${it.number}").apply() }

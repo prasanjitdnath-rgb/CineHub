@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.*
 import coil.Coil
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -72,6 +74,13 @@ fun App() {
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<Movie?>(null) }
     val featured = remember { Feed("Suggestions", "") }
+    var splash by remember { mutableStateOf(true) }
+    // Stay on the logo until Home has content, for 5 seconds at most
+    LaunchedEffect(Unit) {
+        delay(1500)
+        withTimeoutOrNull(3500) { snapshotFlow { featured.status }.first { !it.startsWith("Loading") } }
+        splash = false
+    }
     val feeds = remember(tab, query) {
         (if (tab == 0) menu.subList(1, 4) else listOf(menu[tab])).map { Feed(it.first, it.second, query) }
     }
@@ -119,6 +128,7 @@ fun App() {
             }
         }
         picked?.let { m -> Details(m) { picked = null } }
+        AnimatedVisibility(splash, exit = fadeOut()) { Splash() }
     }
 }
 
@@ -130,11 +140,20 @@ fun Loader(feed: Feed) {
 }
 
 @Composable
+fun Badge(text: String, modifier: Modifier) {
+    Text(text, modifier.background(Color(0xE6000000), RoundedCornerShape(8.dp)).padding(10.dp, 3.dp),
+        color = Gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
 fun Poster(m: Movie, modifier: Modifier, open: () -> Unit) {
-    Column(modifier.tv(onClick = open)) {
-        AsyncImage(m.poster, m.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Panel),
-            contentScale = ContentScale.Crop)
-        Text(m.title, Modifier.padding(6.dp), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+    Box(modifier.tv(onClick = open).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(Panel)) {
+        AsyncImage(m.poster, m.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (m.badge.isNotBlank()) Badge(m.badge, Modifier.align(Alignment.TopEnd).padding(6.dp))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0x99000000)).padding(8.dp, 5.dp)) {
+            Text(m.title, color = Color.White, maxLines = 1, style = MaterialTheme.typography.titleSmall)
+            if (m.year.isNotBlank()) Text(m.year, color = Color.White, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
@@ -170,33 +189,73 @@ fun Details(m: Movie, close: () -> Unit) {
     val wide = LocalConfiguration.current.screenWidthDp > 600
     val focused = LocalWindowInfo.current.isWindowFocused
     val saved = remember(focused) { context.getSharedPreferences("resume", 0) }
-    val shape = RoundedCornerShape(16.dp)
     val series = m.episodes.isNotEmpty()
+    val play: @Composable (Int, Modifier) -> Unit = { i, width ->
+        val resume = if (series) saved.contains("e" + m.title) else m.sources[i].type != "iframe" && saved.contains(resumeKey(m, null))
+        val word = if (resume) "Resume" else "Play"
+        FocusButton("▶  $word" + if (series) " series" else " · ${m.sources[i].name}",
+            width.then(if (i == 0) Modifier.focusRequester(first) else Modifier)) {
+            Now.movie = m
+            Now.source = i
+            context.startActivity(Intent(context, PlayerActivity::class.java))
+        }
+    }
+    val count = if (series) 1 else m.sources.size
+    val poster: @Composable (Modifier) -> Unit = { size ->
+        Box(size) {
+            AsyncImage(m.poster, m.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (wide && m.badge.isNotBlank()) Badge(m.badge, Modifier.align(Alignment.TopEnd).padding(8.dp))
+        }
+    }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        Row(Modifier.padding(20.dp).widthIn(max = 780.dp).fillMaxWidth().heightIn(max = 460.dp).clip(shape)
-            .background(Brush.verticalGradient(listOf(Panel, Ink))).border(1.dp, Color(0x33FFFFFF), shape).padding(20.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (wide) AsyncImage(m.poster, null, Modifier.width(200.dp).aspectRatio(2f / 3f).clip(shape), contentScale = ContentScale.Crop)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(m.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(m.info, color = Gold, style = MaterialTheme.typography.bodySmall)
-                repeat(if (series) 1 else m.sources.size) { i ->
-                    val resume = if (series) saved.contains("e" + m.title) else saved.contains(resumeKey(m, null))
-                    val word = if (resume && (series || m.sources[i].type != "iframe")) "Resume" else "Play"
-                    FocusButton("▶  $word" + if (series) " series" else " · ${m.sources[i].name}",
-                        Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(first) else Modifier)) {
-                        Now.movie = m
-                        Now.source = i
-                        context.startActivity(Intent(context, PlayerActivity::class.java))
+        Box(Modifier.fillMaxSize().background(Ink)) {
+            if (wide) Row(Modifier.fillMaxSize().padding(40.dp, 28.dp), horizontalArrangement = Arrangement.spacedBy(32.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                poster(Modifier.fillMaxHeight().aspectRatio(2f / 3f, true).clip(RoundedCornerShape(16.dp)))
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(m.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text(m.info, color = Color(0xFFB9B5CC))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(4.dp)) {
+                        items(count) { play(it, Modifier) }
                     }
+                    Text(m.about)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(m.chips) { Text(it, Modifier.background(Panel, RoundedCornerShape(6.dp)).padding(10.dp, 4.dp)) }
+                    }
+                    Text("Press BACK to exit", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                 }
-                FocusButton("Close", onClick = close)
-                Text(m.about, color = Color(0xFFCFCBE0))
+            } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Box {
+                    poster(Modifier.fillMaxWidth().aspectRatio(0.8f))
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.7f to Color.Transparent, 1f to Ink)))
+                }
+                Column(Modifier.padding(20.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(m.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(m.info, color = Gold, style = MaterialTheme.typography.bodySmall)
+                    repeat(count) { play(it, Modifier.fillMaxWidth()) }
+                    Text(m.about, color = Color(0xFFCFCBE0))
+                }
             }
+            FocusButton("✕", Modifier.align(Alignment.TopEnd).padding(16.dp), close)
         }
     }
     LaunchedEffect(Unit) { delay(150); runCatching { first.requestFocus() } }
+}
+
+@Composable
+fun Splash() {
+    val move = rememberInfiniteTransition(label = "splash")
+    val pulse by move.animateFloat(0.9f, 1.08f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse")
+    val turn by move.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "turn")
+    Box(Modifier.fillMaxSize().background(Ink).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            AsyncImage(R.drawable.icon, "CineHub", Modifier.size(120.dp).graphicsLayer { scaleX = pulse; scaleY = pulse })
+            Text("CineHub", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            androidx.compose.foundation.Canvas(Modifier.size(36.dp).graphicsLayer { rotationZ = turn }) {
+                drawArc(Gold, 0f, 270f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()))
+            }
+        }
+    }
 }
 
 @Composable

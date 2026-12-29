@@ -1,5 +1,8 @@
 package com.cinehub.app
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -44,13 +47,10 @@ class PlayerActivity : ComponentActivity() {
             w.settings.javaScriptEnabled = true
             w.settings.domStorageEnabled = true
             w.settings.mediaPlaybackRequiresUserGesture = false
-            // TV only: outline the selected control and let the arrows move between controls
             w.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
-                    if (BuildConfig.FLAVOR == "tv") {
-                        view.evaluateJavascript(assets.open("tv-focus.js").bufferedReader().use { it.readText() }, null)
-                        view.requestFocus()
-                    }
+                    view.evaluateJavascript(assets.open("player.js").bufferedReader().use { it.readText() }, null)
+                    view.requestFocus()
                 }
             }
             var done: WebChromeClient.CustomViewCallback? = null
@@ -78,6 +78,52 @@ class PlayerActivity : ComponentActivity() {
                 DefaultLoadControl.Builder().setBufferDurationsMs(15000, 50000, 1000, 2000).build()).build()
             player = p
             setContent { MaterialTheme(darkColorScheme(primary = Gold)) { AppPlayer(movie, p) } }
+        }
+    }
+    private var menu = false
+    private var lastSide = 0
+    private var lastTime = 0L
+
+    // TV remote for the web player. OK: play/pause, left/right: seek, up/down: choose season, episode, language
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val w = web
+        val key = event.keyCode
+        val ok = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER
+        val side = if (key == KeyEvent.KEYCODE_DPAD_LEFT) -1 else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else 0
+        val vertical = if (key == KeyEvent.KEYCODE_DPAD_UP) -1 else if (key == KeyEvent.KEYCODE_DPAD_DOWN) 1 else 0
+        val play = key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+        val leave = menu && key == KeyEvent.KEYCODE_BACK
+        if (w == null || BuildConfig.FLAVOR != "tv" || !(ok || play || leave || side != 0 || vertical != 0))
+            return super.dispatchKeyEvent(event)
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return true
+        fun js(code: String) = w.evaluateJavascript(code, null)
+        when {
+            leave -> { menu = false; js("tvClear()") }
+            play || (ok && !menu) -> js("tvCmd('toggle')")
+            ok -> w.evaluateJavascript("tvAt()") { tap(w, it) }
+            menu -> js("tvMove($side,$vertical)")
+            vertical != 0 -> { menu = true; js("tvMove(0,0)") }
+            else -> {
+                val now = SystemClock.uptimeMillis()
+                val double = side == lastSide && now - lastTime < 400
+                js("tvCmd('seek','${if (side < 0) "-" else "+"}${if (double) 295 else 5}')")
+                lastSide = if (double) 0 else side
+                lastTime = now
+            }
+        }
+        return true
+    }
+
+    // A real touch, so the page's own menus react as they do on a phone
+    private fun tap(w: WebView, result: String) {
+        val p = result.trim('"').split(',').mapNotNull { it.toFloatOrNull() }
+        if (p.size < 3) return
+        val scale = w.width / p[2]
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val touch = MotionEvent.obtain(now, now, action, p[0] * scale, p[1] * scale, 0)
+            w.dispatchTouchEvent(touch)
+            touch.recycle()
         }
     }
     override fun onStop() { super.onStop(); player?.pause(); web?.onPause() }

@@ -8,7 +8,8 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 data class Source(val name: String, val url: String, val type: String)
-data class Movie(val title: String, val about: String, val poster: String, val info: String, val sources: List<Source>, val episodes: List<Episode>)
+data class Movie(val title: String, val about: String, val poster: String, val info: String, val sources: List<Source>, val episodes: List<Episode>,
+                 val year: String = "", val badge: String = "", val chips: List<String> = emptyList())
 data class Episode(val season: Int, val number: Int, val sources: List<Source>)
 object Now { var movie: Movie? = null; var source = 0; var channels = emptyList<Movie>() }
 
@@ -52,12 +53,15 @@ private fun parse(text: String): List<Movie> {
             m.optJSONArray("genres").objects().joinToString { it.optString("name") },
             m.optJSONArray("languages").objects().joinToString { it.optString("name") }
         ).filter { it.isNotBlank() }.joinToString("  |  ")
+        val badge = m.optJSONArray("player").objects().map { it.optString("quality") }.firstOrNull { it.isNotBlank() }.orEmpty()
         Movie(m.optString("title_en").ifBlank { m.optString("title_ru") },
             m.optString("description"), m.optString("poster"), info,
  sources(m),
             m.optJSONArray("seasons").objects().flatMap { s ->
                 s.optJSONArray("episodes").objects().map { Episode(s.optInt("season"), it.optInt("episode"), sources(it)) }
-            })
+            },
+            m.optInt("year").takeIf { it > 0 }?.toString().orEmpty(), badge,
+            (listOf(badge) + m.optJSONArray("languages").objects().map { it.optString("name") }).filter { it.isNotBlank() })
     }
 }
 
