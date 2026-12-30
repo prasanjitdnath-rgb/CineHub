@@ -10,6 +10,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.*
@@ -40,6 +41,10 @@ fun LiveTv(query: String) {
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     var group by remember { mutableStateOf("All") }
+    val focused = LocalWindowInfo.current.isWindowFocused
+    var checked by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { Dead.dailyCheck(context); checked++ }
+    val dead = remember(focused, checked) { Dead.urls(context) }
     LaunchedEffect(attempt) {
         failed = false
         try {
@@ -62,7 +67,7 @@ fun LiveTv(query: String) {
                 color = if (g == group) Ink else Color.White)
         }
     }
-    val shown = list.filter { (group == "All" || group in it.groups) && it.name.contains(query, true) }
+    val shown = list.filter { it.url !in dead && (group == "All" || group in it.groups) && it.name.contains(query, true) }
     LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.enter(group), contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items(shown) { c ->

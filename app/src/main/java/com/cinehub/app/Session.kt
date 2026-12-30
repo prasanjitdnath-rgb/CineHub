@@ -1,4 +1,5 @@
 package com.cinehub.app
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -66,6 +67,33 @@ fun session(movie: Movie, player: ExoPlayer): Session {
         player.setMediaItem(item.build(), keep)
         player.prepare()
         player.play()
+    }
+    // Live TV: a channel that errors or stays silent for 15s is hidden and the next one starts
+    val context = LocalContext.current
+    var failures by remember { mutableIntStateOf(0) }
+    LaunchedEffect(s.source) {
+        var waited = 0
+        while (s.live) {
+            delay(500)
+            if (player.playbackState == Player.STATE_READY) { waited = 0; failures = 0; continue }
+            val problem = player.playerError
+            if (problem?.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                player.seekToDefaultPosition(); player.prepare(); continue
+            }
+            if (player.playWhenReady) waited++
+            if (problem == null && waited < 30) continue
+            // No internet, or many failures in a row, is not the channel's fault
+            if (!Dead.online(context) || failures >= 8) break
+            failures++
+            Dead.add(context, s.source.url)
+            val at = Now.channels.indexOf(s.movie)
+            Now.channels = Now.channels.filterNot { it == s.movie }
+            val next = Now.channels.getOrNull(if (at < 0 || at >= Now.channels.size) 0 else at) ?: break
+            Toast.makeText(context, "Channel not responding. Playing ${next.title}", Toast.LENGTH_SHORT).show()
+            s.choice = 0
+            s.movie = next
+            break
+        }
     }
     LaunchedEffect(Unit) {
         while (true) {

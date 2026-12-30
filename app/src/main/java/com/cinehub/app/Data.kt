@@ -9,7 +9,8 @@ import java.util.*
 
 data class Source(val name: String, val url: String, val type: String)
 data class Movie(val title: String, val about: String, val poster: String, val info: String, val sources: List<Source>, val episodes: List<Episode>,
-                 val year: String = "", val badge: String = "", val chips: List<String> = emptyList())
+                 val year: String = "", val badge: String = "", val chips: List<String> = emptyList(),
+                 val rating: String = "")
 data class Episode(val season: Int, val number: Int, val sources: List<Source>)
 object Now { var movie: Movie? = null; var source = 0; var channels = emptyList<Movie>() }
 
@@ -61,7 +62,8 @@ private fun parse(text: String): List<Movie> {
                 s.optJSONArray("episodes").objects().map { Episode(s.optInt("season"), it.optInt("episode"), sources(it)) }
             },
             m.optInt("year").takeIf { it > 0 }?.toString().orEmpty(), badge,
-            (listOf(badge) + m.optJSONArray("languages").objects().map { it.optString("name") }).filter { it.isNotBlank() })
+            (listOf(badge) + m.optJSONArray("languages").objects().map { it.optString("name") }).filter { it.isNotBlank() },
+            rating.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f", it) }.orEmpty())
     }
 }
 

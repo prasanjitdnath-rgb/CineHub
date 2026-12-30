@@ -60,12 +60,14 @@ class MainActivity : ComponentActivity() {
 
 // Highlight for both remote focus and touch
 @Composable
-fun Modifier.tv(zoom: Float = 1.04f, onClick: () -> Unit): Modifier {
+fun Modifier.tv(zoom: Float = 1.03f, onClick: () -> Unit): Modifier {
     var on by remember { mutableStateOf(false) }
-    val size = animateFloatAsState(if (on) zoom else 1f, tween(150), label = "focus")
-    return onFocusChanged { on = it.isFocused }.graphicsLayer { scaleX = size.value; scaleY = size.value }
+    val size = animateFloatAsState(if (on) zoom else 1f, tween(120), label = "focus")
+    return onFocusChanged { on = it.isFocused }
+        .clickable(interactionSource = null, indication = null, onClick = onClick)
+        .graphicsLayer { scaleX = size.value; scaleY = size.value }
         .border(2.dp, if (on) Gold else Color.Transparent, MaterialTheme.shapes.small)
-        .clip(MaterialTheme.shapes.small).clickable(onClick = onClick)
+        .clip(MaterialTheme.shapes.small)
 }
 
 @Composable
@@ -152,7 +154,12 @@ fun Poster(m: Movie, modifier: Modifier, open: () -> Unit) {
         if (m.badge.isNotBlank()) Badge(m.badge, Modifier.align(Alignment.TopEnd).padding(6.dp))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0x99000000)).padding(8.dp, 5.dp)) {
             Text(m.title, color = Color.White, maxLines = 1, style = MaterialTheme.typography.titleSmall)
-            if (m.year.isNotBlank()) Text(m.year, color = Color.White, style = MaterialTheme.typography.bodySmall)
+            val context = LocalContext.current
+            val rating by produceState(m.rating, m) { if (value.isEmpty()) value = Ratings.get(context, m) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(m.year, color = Color.White, style = MaterialTheme.typography.bodySmall)
+                if (rating.isNotEmpty()) Text("⭐ $rating", color = Color.White, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
